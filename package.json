@@ -1,0 +1,26 @@
+{
+  "name": "catalog-service",
+  "version": "1.0.0",
+  "description": "REST backend for an e-commerce product catalog (Fastify + SQLite)",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "seed": "node dist/scripts/seed.js",
+    "bench": "node dist/scripts/bench.js",
+    "test": "npm run build && node --test \"dist/**/*.test.js\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "fastify": "^5.2.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  }
+}
