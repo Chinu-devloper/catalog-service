@@ -11,7 +11,8 @@ const repo = new CachedProductRepository(
   new SqliteProductRepository(openDatabase(config.dbPath)),
   new TtlLruCache<string, Product>(config.cacheMaxEntries, config.cacheTtlMs),
 );
-const app = buildApp({ repo, logLevel: config.logLevel });
+const app = buildApp({ repo, logLevel: config.logLevel, apiKey: config.apiKey });
+if (!config.apiKey) app.log.warn("API_KEY is not set: write endpoints are unauthenticated");
 
 let shuttingDown = false;
 async function shutdown(signal: string) {

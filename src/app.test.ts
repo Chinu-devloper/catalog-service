@@ -265,6 +265,28 @@ describe("TtlLruCache", () => {
   });
 });
 
+describe("write authentication", () => {
+  it("protects mutations when apiKey is set, while reads stay public", async () => {
+    const secured = buildApp({ repo, logLevel: "silent", apiKey: "s3cret" });
+    const payload = sample();
+    const post = (headers: Record<string, string> = {}) =>
+      secured.inject({ method: "POST", url: "/v1/products", payload, headers });
+
+    assert.equal((await post()).statusCode, 401);
+    assert.equal((await post({ authorization: "Bearer wrong" })).statusCode, 401);
+    assert.equal((await post({ authorization: "s3cret" })).statusCode, 401);
+    const ok = await post({ authorization: "Bearer s3cret" });
+    assert.equal(ok.statusCode, 201);
+    const id = ok.json().id;
+
+    assert.equal((await secured.inject({ method: "GET", url: `/v1/products/${id}` })).statusCode, 200);
+    assert.equal((await secured.inject({ method: "GET", url: "/v1/products" })).statusCode, 200);
+    assert.equal((await secured.inject({ method: "PATCH", url: `/v1/products/${id}`, payload: { stock: 1 } })).statusCode, 401);
+    assert.equal((await secured.inject({ method: "DELETE", url: `/v1/products/${id}` })).statusCode, 401);
+    await secured.close();
+  });
+});
+
 describe("health", () => {
   it("responds ok", async () => {
     assert.equal((await app.inject({ method: "GET", url: "/healthz" })).statusCode, 200);

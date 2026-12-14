@@ -15,6 +15,7 @@ export interface Config {
   cacheMaxEntries: number;
   cacheTtlMs: number;
   logLevel: string;
+  apiKey: string | undefined;
 }
 
 export function loadConfig(): Config {
@@ -25,5 +26,6 @@ export function loadConfig(): Config {
     cacheMaxEntries: int("CACHE_MAX_ENTRIES", 50_000, 1),
     cacheTtlMs: int("CACHE_TTL_MS", 60_000, 1),
     logLevel: process.env.LOG_LEVEL ?? "info",
+    apiKey: process.env.API_KEY || undefined,
   };
 }
