@@ -5,7 +5,7 @@ category + price-range filters and pagination. TypeScript, Fastify, SQLite (Node
 
 ```bash
 npm install
-npm test                 # build + 19 tests (in-memory DB)
+npm test                 # build + 20 tests (in-memory DB)
 npm run seed -- 300000   # optional: load 300k demo products into ./data/catalog.db
 npm start                # http://localhost:3000   (PORT, DB_PATH, CACHE_TTL_MS, ... see src/config.ts)
 npm run bench            # latency + query plans against the seeded DB
