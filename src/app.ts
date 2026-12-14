@@ -54,6 +54,18 @@ function sendCacheable(
 export function buildApp({ repo, logLevel = "info" }: AppOptions): FastifyInstance {
   const app = Fastify({ logger: logLevel === "silent" ? false : { level: logLevel }, bodyLimit: 64 * 1024 });
 
+  // Many clients send `Content-Type: application/json` on bodyless requests (e.g. DELETE);
+  // Fastify rejects those by default. Treat an empty body as "no body".
+  app.addContentTypeParser("application/json", { parseAs: "string" }, (_req, body, done) => {
+    const text = body as string;
+    if (text.trim() === "") return done(null, undefined);
+    try {
+      done(null, JSON.parse(text));
+    } catch {
+      done(new ValidationError("Request body is not valid JSON"), undefined);
+    }
+  });
+
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof ZodError) {
       const details = err.issues.map((i) => ({ path: i.path.join("."), message: i.message }));

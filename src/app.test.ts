@@ -146,6 +146,18 @@ describe("update", () => {
 });
 
 describe("delete", () => {
+  it("accepts a JSON content-type with an empty body, and POST with no body is a 400", async () => {
+    const p = await create();
+    const del = await app.inject({
+      method: "DELETE", url: `/v1/products/${p.id}`, headers: { "content-type": "application/json" },
+    });
+    assert.equal(del.statusCode, 204);
+    const post = await app.inject({
+      method: "POST", url: "/v1/products", headers: { "content-type": "application/json" },
+    });
+    assert.equal(post.statusCode, 400);
+  });
+
   it("deletes, evicts from cache, and 404s afterwards", async () => {
     const p = await create();
     await app.inject({ method: "GET", url: `/v1/products/${p.id}` }); // warm cache
