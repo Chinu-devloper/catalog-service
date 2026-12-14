@@ -16,6 +16,12 @@ export class ValidationError extends AppError {
   }
 }
 
+export class UnauthorizedError extends AppError {
+  constructor() {
+    super(401, "unauthorized", "Missing or invalid API key");
+  }
+}
+
 export class NotFoundError extends AppError {
   constructor(message = "Product not found") {
     super(404, "not_found", message);

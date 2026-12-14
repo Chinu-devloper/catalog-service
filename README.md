@@ -5,7 +5,7 @@ category + price-range filters and pagination. TypeScript, Fastify, SQLite (Node
 
 ```bash
 npm install
-npm test                 # build + 20 tests (in-memory DB)
+npm test                 # build + 21 tests (in-memory DB)
 npm run seed -- 300000   # optional: load 300k demo products into ./data/catalog.db
 npm start                # http://localhost:3000   (PORT, DB_PATH, CACHE_TTL_MS, ... see src/config.ts)
 npm run bench            # latency + query plans against the seeded DB
@@ -31,7 +31,11 @@ Product: `id (uuid), sku, name, description, category, priceCents, stock, versio
 `sort` = `created_desc` (default) | `price_asc` | `price_desc`, `limit` (1-100, default 20), `cursor`.
 Response: `{ "items": [...], "nextCursor": "..." | null }`. Pass `nextCursor` back as `cursor` to get the next page.
 
-Errors are always `{ "error": { "code", "message", "details?" } }` with 400 (validation), 404, 409, 412, 500.
+Errors are always `{ "error": { "code", "message", "details?" } }` with 400 (validation), 401, 404, 409, 412, 500.
+
+**Auth:** reads are public. Set `API_KEY` and `POST`/`PATCH`/`DELETE` require `Authorization: Bearer <API_KEY>`
+(401 otherwise). If unset, writes are open and the server logs a warning, which is fine for local development only.
+This is a deliberately minimal shared-secret scheme; use your gateway / identity provider for per-user auth.
 
 ```bash
 curl "localhost:3000/v1/products?category=books&minPrice=1000&maxPrice=3000&sort=price_asc&limit=20"
@@ -81,7 +85,32 @@ Categories are normalised to lowercase. Inputs are validated with strict zod sch
 rejected, bounded sizes, `limit` capped at 100, 64 KB body limit). Hard delete (simple; add `deleted_at` if
 you need audit/undo). Graceful shutdown on SIGINT/SIGTERM. Structured JSON logs (pino via Fastify).
 
-## Benchmark (300k products, single process, repository-level, laptop)
+## HTTP throughput (measured, 300k products, 1 Node process, Windows laptop, load generator on the same machine)
+
+`autocannon -c 64 -d 10`, no CDN, no HTTP caching honoured by the client:
+
+| Endpoint | req/s | p50 | p99 |
+|---|---|---|---|
+| `GET /v1/products/:id` (cache hit) | ~9,200 | 5 ms | 33 ms |
+| `GET /v1/products?category&minPrice&maxPrice&sort=price_asc&limit=20` | ~1,600 | 34 ms | 136 ms |
+
+The list endpoint is bound by CPU in a single Node thread: the query is ~0.1 ms, but building and serializing
+~8 KB of JSON per request is the rest. That is the headline number for capacity planning: **one instance
+comfortably serves ~1k req/s of uncached listings**, so beyond that you add stateless instances and a CDN
+(see below) rather than tuning the query.
+
+## Scaling path by load
+
+- **~10 req/s:** one instance + persistent volume + backups. Nothing else is worth adding. Set `API_KEY`.
+- **~1,000 req/s:** still fine on one instance for item reads; for availability and list traffic put a CDN in front
+  (cache headers are already set) and run 2+ instances. SQLite is a single-file, single-host store, so this is the
+  point to switch the repository adapter to Postgres (primary + read replicas) and replace the per-process item cache
+  with a short TTL or Redis. Don't add sharding or a search engine for load.
+- **~50,000 req/s:** the CDN must serve almost all of it (hot pages, request collapsing, `stale-while-revalidate`,
+  pre-warmed hot items); autoscale stateless origins, add rate limiting / load shedding, and give stock decrements
+  (if sales need them) a dedicated atomic path. Load-test through HTTP before the event.
+
+## Benchmark (300k products, repository level, no HTTP)
 
 ```
 list: first page, no filter (newest first)       p50=0.10ms p99=0.67ms

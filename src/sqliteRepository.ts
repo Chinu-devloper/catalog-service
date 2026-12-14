@@ -59,6 +59,7 @@ export class SqliteProductRepository implements ProductRepository {
   private readonly insertStmt: StatementSync;
   private readonly getStmt: StatementSync;
   private readonly deleteStmt: StatementSync;
+  private readonly listStmts = new Map<string, StatementSync>();
 
   constructor(private readonly db: DatabaseSync) {
     this.insertStmt = db.prepare(
@@ -125,8 +126,16 @@ export class SqliteProductRepository implements ProductRepository {
       (where.length ? ` WHERE ${where.join(" AND ")}` : "") +
       ` ORDER BY ${col} ${dir}, id ${dir} LIMIT ?`;
 
+    // Statements are cached per SQL shape (a small, bounded set: filter presence x sort), so
+    // each request skips SQL parsing and planning.
+    let stmt = this.listStmts.get(sql);
+    if (!stmt) {
+      stmt = this.db.prepare(sql);
+      this.listStmts.set(sql, stmt);
+    }
+
     // Fetch one extra row to learn whether another page exists without a COUNT(*).
-    const rows = this.db.prepare(sql).all(...params, q.limit + 1) as unknown as Row[];
+    const rows = stmt.all(...params, q.limit + 1) as unknown as Row[];
     const hasMore = rows.length > q.limit;
     const pageRows = hasMore ? rows.slice(0, q.limit) : rows;
     const last = pageRows[pageRows.length - 1];

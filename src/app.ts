@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { ZodError } from "zod";
 import {
@@ -8,18 +8,28 @@ import {
   patchProductSchema,
   type Product,
 } from "./domain.js";
-import { AppError, NotFoundError, ValidationError } from "./errors.js";
+import { AppError, NotFoundError, UnauthorizedError, ValidationError } from "./errors.js";
 import type { ProductRepository } from "./repository.js";
 
 export interface AppOptions {
   repo: ProductRepository;
   logLevel?: string;
+  /** When set, mutating requests must send `Authorization: Bearer <apiKey>`. Reads stay public. */
+  apiKey?: string;
 }
 
 const PRODUCT_CACHE_CONTROL = "public, max-age=60, stale-while-revalidate=30";
 const LIST_CACHE_CONTROL = "public, max-age=15, stale-while-revalidate=15";
 
 const productEtag = (p: Product) => `"${p.version}"`;
+
+const sha256 = (s: string) => createHash("sha256").update(s).digest();
+
+function hasValidKey(header: string | undefined, apiKey: string): boolean {
+  const token = /^Bearer (.+)$/.exec(header ?? "")?.[1];
+  // Compare fixed-length digests so the check is constant-time regardless of input length.
+  return token !== undefined && timingSafeEqual(sha256(token), sha256(apiKey));
+}
 
 /** Accepts `"3"`, `W/"3"` or `3`. `*` / absent means "no precondition". */
 function parseIfMatch(header: string | undefined): number | undefined {
@@ -51,8 +61,15 @@ function sendCacheable(
   return reply.send(body);
 }
 
-export function buildApp({ repo, logLevel = "info" }: AppOptions): FastifyInstance {
+export function buildApp({ repo, logLevel = "info", apiKey }: AppOptions): FastifyInstance {
   const app = Fastify({ logger: logLevel === "silent" ? false : { level: logLevel }, bodyLimit: 64 * 1024 });
+
+  if (apiKey) {
+    app.addHook("onRequest", async (req) => {
+      if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return;
+      if (!hasValidKey(req.headers.authorization, apiKey)) throw new UnauthorizedError();
+    });
+  }
 
   // Many clients send `Content-Type: application/json` on bodyless requests (e.g. DELETE);
   // Fastify rejects those by default. Treat an empty body as "no body".
@@ -104,9 +121,11 @@ export function buildApp({ repo, logLevel = "info" }: AppOptions): FastifyInstan
   app.get("/v1/products", async (req, reply) => {
     const query = listQuerySchema.parse(req.query);
     const page = await repo.list(query);
-    const body = { items: page.items, nextCursor: page.nextCursor };
-    const etag = `"${createHash("sha1").update(JSON.stringify(body)).digest("base64url")}"`;
-    return sendCacheable(req, reply, body, etag, LIST_CACHE_CONTROL);
+    // Serialize once: the same string feeds the ETag hash and the response body.
+    const payload = JSON.stringify({ items: page.items, nextCursor: page.nextCursor });
+    const etag = `"${createHash("sha1").update(payload).digest("base64url")}"`;
+    reply.type("application/json; charset=utf-8");
+    return sendCacheable(req, reply, payload, etag, LIST_CACHE_CONTROL);
   });
 
   app.get("/v1/products/:id", async (req, reply) => {
