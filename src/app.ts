@@ -106,6 +106,11 @@ export function buildApp({ repo, logLevel = "info", apiKey }: AppOptions): Fasti
     reply.code(404).send({ error: { code: "not_found", message: "Route not found" } }),
   );
 
+  app.get("/", async () => ({
+    service: "catalog-service",
+    endpoints: { health: "/healthz", products: "/v1/products" },
+  }));
+
   app.get("/healthz", async () => ({ status: "ok" }));
 
   app.post("/v1/products", async (req, reply) => {
