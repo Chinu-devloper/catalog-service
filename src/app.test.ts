@@ -288,6 +288,16 @@ describe("write authentication", () => {
 });
 
 describe("health", () => {
+  it("provides API endpoints at the root and leaves unknown routes as 404", async () => {
+    const root = await app.inject({ method: "GET", url: "/" });
+    assert.equal(root.statusCode, 200);
+    assert.deepEqual(root.json(), {
+      service: "catalog-service",
+      endpoints: { health: "/healthz", products: "/v1/products" },
+    });
+    assert.equal((await app.inject({ method: "GET", url: "/unknown" })).statusCode, 404);
+  });
+
   it("responds ok", async () => {
     assert.equal((await app.inject({ method: "GET", url: "/healthz" })).statusCode, 200);
   });

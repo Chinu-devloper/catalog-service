@@ -14,10 +14,14 @@ npm run bench            # latency + query plans against the seeded DB
 Requires Node >= 22.13 (`node:sqlite` is unflagged from there; it prints an ExperimentalWarning).
 A `Dockerfile` is included.
 
+This is an API, not a web storefront. Open `http://localhost:3000/` for the available entry points,
+or `http://localhost:3000/v1/products` to see products.
+
 ## API
 
 | Method | Path | Notes |
 |---|---|---|
+| `GET` | `/` | Service name and API entry points. |
 | `POST` | `/v1/products` | 201 + `Location` + `ETag`. 409 on duplicate SKU. |
 | `GET` | `/v1/products/:id` | `ETag`, `Cache-Control`, honours `If-None-Match` (304). |
 | `GET` | `/v1/products` | Filter / sort / paginate (below). |
